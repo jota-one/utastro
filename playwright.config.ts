@@ -17,7 +17,9 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://localhost:4321',
     locale: 'fr-CH',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    // No video: it needs Playwright's own ffmpeg, versioned and garbage-collected
+    // like its Chromium. The trace kept on failure already holds a screencast.
+    video: 'off',
     trace: 'retain-on-failure',
   },
   // The installed Google Chrome, not Playwright's own Chromium: each Playwright
