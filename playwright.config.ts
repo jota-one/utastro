@@ -20,5 +20,8 @@ export default defineConfig({
     video: 'retain-on-failure',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // The installed Google Chrome, not Playwright's own Chromium: each Playwright
+  // version pins its own build, and installing one in another project
+  // garbage-collects the others — the suite then dies on a missing executable.
+  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } }],
 })
