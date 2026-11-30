@@ -1,0 +1,54 @@
+---
+// Rendered by Astro for unknown URLs and for any route that returns an empty
+// 404 response (unknown city, unknown session). Mirrors the legacy error page:
+// the "dead robot" icon and the "page not found" label, inside the site layout
+// so the menu stays available.
+export const prerender = false
+
+import PageLayout from '@layouts/PageLayout.astro'
+import fr from '@/translations/fr.json'
+import de from '@/translations/de.json'
+import en from '@/translations/en.json'
+import { DEFAULT_LANG, LANGS } from '@/routes'
+import type { LangCode } from '@/routes'
+
+const labels: Record<LangCode, Record<string, string>> = { fr, de, en }
+const segment = Astro.url.pathname.split('/')[1] as LangCode
+const lang = LANGS.includes(segment) ? segment : DEFAULT_LANG
+
+Astro.response.status = 404
+---
+
+<PageLayout {lang}>
+  <div class="not-found">
+    <img src="/img/icon/robot-dead.svg" alt="" class="icon" />
+    <h1>{labels[lang].common_page_not_found}</h1>
+  </div>
+</PageLayout>
+
+<style>
+  .not-found {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 4rem 1rem;
+  }
+
+  .icon {
+    width: 10rem;
+    height: 10rem;
+  }
+
+  h1 {
+    margin: 0;
+    padding: 0.3rem 0.7rem;
+    font-size: 2rem;
+    font-weight: 800;
+    color: white;
+    background: black;
+    transform: rotate(-5deg);
+  }
+</style>
