@@ -57,11 +57,13 @@ const fetchWatchers = async (cityId?: string): Promise<PbRecord[]> => {
 
 // Fetch subscriptions to events located in a city (or all cities), restricted
 // to the current season window, expanded with the user and event (+ its city).
+const seasonFilter = (prefix = ''): string[] => [
+  `${prefix}start_date > "${getTestYear()}"`,
+  `${prefix}start_date < "${now()}"`,
+]
+
 const fetchSubscriptions = async (cityId?: string): Promise<PbRecord[]> => {
-  const parts = [
-    `event.start_date > "${getTestYear()}"`,
-    `event.start_date < "${now()}"`,
-  ]
+  const parts = seasonFilter('event.')
   if (cityId) {
     parts.push(`event.city = "${cityId}"`)
   }
@@ -70,6 +72,28 @@ const fetchSubscriptions = async (cityId?: string): Promise<PbRecord[]> => {
     expand: 'user,event.city,event.location,event.types',
   })
   return records.filter(record => record.expand?.user && record.expand?.event)
+}
+
+// Fetch a city's events of the current season window, sorted by start date.
+// Event-oriented exports start from the events, not from the subscriptions, so
+// that events without any subscription (e.g. during the summer break) are
+// listed too, as in the legacy exports.
+const fetchEvents = (cityId: string): Promise<PbRecord[]> =>
+  pb.collection('ut_events').getFullList({
+    filter: [...seasonFilter(), `city = "${cityId}"`].join(' && '),
+    sort: 'start_date',
+    expand: 'location,types',
+  })
+
+// Group subscriptions by event id.
+const groupByEvent = (subs: PbRecord[]): Map<string, PbRecord[]> => {
+  const groups = new Map<string, PbRecord[]>()
+  for (const sub of subs) {
+    const list = groups.get(sub.event) ?? []
+    list.push(sub)
+    groups.set(sub.event, list)
+  }
+  return groups
 }
 
 // Deduplicate a list of records by their expanded user id, keeping first seen.
@@ -152,39 +176,45 @@ export function useCityExports() {
   // --- Event-oriented exports (single city) -------------------------------
 
   const exportSubscriptionsAll = async (cityId: string, slug: string) => {
-    const subs = await fetchSubscriptions(cityId)
-    const rows: CsvRow[] = subs
-      .sort((a, b) =>
-        String(a.expand.event.start_date).localeCompare(
-          String(b.expand.event.start_date),
+    const [events, subs] = await Promise.all([
+      fetchEvents(cityId),
+      fetchSubscriptions(cityId),
+    ])
+    const subsByEvent = groupByEvent(subs)
+    const rows: CsvRow[] = events.flatMap(event => {
+      const location = event.expand?.location
+      const types = (event.expand?.types ?? []) as PbRecord[]
+      const eventColumns: CsvRow = {
+        start_date: fmt(event.start_date, 'DD.MM.YYYY HH:mm'),
+        end_date: fmt(event.end_date, 'DD.MM.YYYY HH:mm'),
+        subscription_publish_date: fmt(
+          event.subscription_publish_date,
+          'DD.MM.YYYY HH:mm',
         ),
-      )
-      .map(s => {
-        const event = s.expand.event
-        const user = s.expand.user
-        const location = event.expand?.location
-        const types = (event.expand?.types ?? []) as PbRecord[]
+        max_subscriptions: event.max_subscriptions,
+        location: location?.label_fr ?? '',
+        address: location?.address ?? '',
+        title: event.title_fr,
+        event_type: types.map(type => type.label_fr).join(', '),
+      }
+      const eventSubs = subsByEvent.get(event.id) ?? []
+      // An event without subscriptions still gets one row, with empty
+      // subscriber columns (legacy LEFT JOIN behaviour).
+      const subRows: (PbRecord | null)[] = eventSubs.length ? eventSubs : [null]
+      return subRows.map(sub => {
+        const user = sub?.expand.user
         return {
-          start_date: fmt(event.start_date, 'DD.MM.YYYY HH:mm'),
-          end_date: fmt(event.end_date, 'DD.MM.YYYY HH:mm'),
-          subscription_publish_date: fmt(
-            event.subscription_publish_date,
-            'DD.MM.YYYY HH:mm',
-          ),
-          max_subscriptions: event.max_subscriptions,
-          location: location?.label_fr ?? '',
-          address: location?.address ?? '',
-          title: event.title_fr,
-          event_type: types.map(type => type.label_fr).join(', '),
-          email: user.email,
-          name: user.name,
-          street: user.street,
-          npa: user.npa,
-          city: user.city,
-          presence: s.presence,
-          coach: s.is_event_admin,
+          ...eventColumns,
+          email: user?.email,
+          name: user?.name,
+          street: user?.street,
+          npa: user?.npa,
+          city: user?.city,
+          presence: sub?.presence,
+          coach: sub?.is_event_admin,
         }
       })
+    })
     downloadCsv(`${timestamp()}-${slug}-subscriptions-all.csv`, rows)
   }
 
@@ -192,18 +222,18 @@ export function useCityExports() {
     cityId: string,
     slug: string,
   ) => {
-    const subs = await fetchSubscriptions(cityId)
+    const [events, subs] = await Promise.all([
+      fetchEvents(cityId),
+      fetchSubscriptions(cityId),
+    ])
 
-    // Aggregate per event. Staff (event admins) are counted separately and
-    // excluded from the participant/presence counts.
-    const events = new Map<string, PbRecord>()
-    const stats = new Map<string, Record<string, number>>()
-
-    for (const sub of subs) {
-      const event = sub.expand.event
-      if (!events.has(event.id)) {
-        events.set(event.id, event)
-        stats.set(event.id, {
+    // Aggregate per event. Every event of the window gets a row, even without
+    // subscriptions. Staff (event admins) are counted separately and excluded
+    // from the participant/presence counts.
+    const stats = new Map<string, Record<string, number>>(
+      events.map(event => [
+        event.id,
+        {
           count_subscriptions: 0,
           count_staff_subscriptions: 0,
           count_male_subscriptions: 0,
@@ -212,9 +242,15 @@ export function useCityExports() {
           count_female_presence: 0,
           count_neutral_subscriptions: 0,
           count_neutral_presence: 0,
-        })
+        },
+      ]),
+    )
+
+    for (const sub of subs) {
+      const bucket = stats.get(sub.event)
+      if (!bucket) {
+        continue
       }
-      const bucket = stats.get(event.id)!
       if (sub.is_event_admin) {
         bucket.count_staff_subscriptions += 1
         continue
@@ -232,43 +268,41 @@ export function useCityExports() {
     const percent = (present: number, total: number): number =>
       total ? Math.round((present / total) * 100) : 0
 
-    const rows: CsvRow[] = [...events.values()]
-      .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))
-      .map(event => {
-        const s = stats.get(event.id)!
-        const countPresences =
-          s.count_male_presence +
-          s.count_female_presence +
-          s.count_neutral_presence
-        return {
-          id: event.id,
-          title: event.title_fr,
-          start_date: fmt(event.start_date),
-          max_subscriptions: event.max_subscriptions,
-          count_subscriptions: s.count_subscriptions,
-          count_staff_subscriptions: s.count_staff_subscriptions,
-          count_male_subscriptions: s.count_male_subscriptions,
-          count_male_presence: s.count_male_presence,
-          count_female_subscriptions: s.count_female_subscriptions,
-          count_female_presence: s.count_female_presence,
-          count_neutral_subscriptions: s.count_neutral_subscriptions,
-          count_neutral_presence: s.count_neutral_presence,
-          count_presences: countPresences,
-          percent_presence_male: percent(
-            s.count_male_presence,
-            s.count_male_subscriptions,
-          ),
-          percent_presence_female: percent(
-            s.count_female_presence,
-            s.count_female_subscriptions,
-          ),
-          percent_presence_neutral: percent(
-            s.count_neutral_presence,
-            s.count_neutral_subscriptions,
-          ),
-          percent_presence_total: percent(countPresences, s.count_subscriptions),
-        }
-      })
+    const rows: CsvRow[] = events.map(event => {
+      const s = stats.get(event.id)!
+      const countPresences =
+        s.count_male_presence +
+        s.count_female_presence +
+        s.count_neutral_presence
+      return {
+        id: event.id,
+        title: event.title_fr,
+        start_date: fmt(event.start_date),
+        max_subscriptions: event.max_subscriptions,
+        count_subscriptions: s.count_subscriptions,
+        count_staff_subscriptions: s.count_staff_subscriptions,
+        count_male_subscriptions: s.count_male_subscriptions,
+        count_male_presence: s.count_male_presence,
+        count_female_subscriptions: s.count_female_subscriptions,
+        count_female_presence: s.count_female_presence,
+        count_neutral_subscriptions: s.count_neutral_subscriptions,
+        count_neutral_presence: s.count_neutral_presence,
+        count_presences: countPresences,
+        percent_presence_male: percent(
+          s.count_male_presence,
+          s.count_male_subscriptions,
+        ),
+        percent_presence_female: percent(
+          s.count_female_presence,
+          s.count_female_subscriptions,
+        ),
+        percent_presence_neutral: percent(
+          s.count_neutral_presence,
+          s.count_neutral_subscriptions,
+        ),
+        percent_presence_total: percent(countPresences, s.count_subscriptions),
+      }
+    })
     downloadCsv(`${timestamp()}-${slug}-subscriptions-statistics.csv`, rows)
   }
 
