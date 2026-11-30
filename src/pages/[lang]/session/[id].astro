@@ -19,6 +19,16 @@ if (/^\d+$/.test(id)) {
     return new Response(null, { status: 404 })
   }
 }
+
+// An unknown session gets the 404 page (src/pages/404.astro) instead of a
+// page stuck on loading. Any other error lets the page render as before.
+try {
+  await pb.collection('ut_events').getOne(id, { fields: 'id' })
+} catch (error) {
+  if ((error as { status?: number }).status === 404) {
+    return new Response(null, { status: 404 })
+  }
+}
 ---
 
 <PageLayout lang={lang}>

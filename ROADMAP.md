@@ -228,3 +228,4 @@ Certaines tâches doivent être faites en 1er lieu et ensebmle pour que tout le 
 - [2026-11-30] Exports par ville — « Statistiques par session » et « Inscriptions » listent à nouveau les sessions sans inscrit, dont celles en pause estivale
 - [2026-11-30] Sessions en pause ou annulées — le tag « Pause estivale » ou « Annulé pour cause de pluie » bloque à nouveau l'inscription, comme sur l'ancien site ; le statut ne propose plus « Suspendu » ni « Annulé »
 - [2026-11-30] Session annulée pour cause de pluie — la page de détail l'indique et ne propose plus l'inscription
+- [2026-11-30] Page introuvable — les adresses inconnues, y compris une session supprimée, affichent une page « Page introuvable » aux couleurs du site au lieu d'un chargement sans fin
