@@ -3,18 +3,34 @@
 // Mirrors the legacy Nuxt API guards:
 // - participants cannot subscribe to a session that already started
 // - coaches cannot subscribe to a terminated session, unless they are admin
+// Added: nobody but admins can subscribe to a paused or cancelled session (the
+// legacy app only hid the button).
 onRecordCreateRequest(e => {
+  const { sessionStatusFromXids } = require(`${__hooks}/session_status.js`)
   const eventId = e.record.getString('event')
   const event = e.app.findRecordById('ut_events', eventId)
   const now = new Date()
   const asStaff = e.record.getBool('is_event_admin')
+  const role = e.auth ? e.auth.getString('role') : ''
+  const isAdmin = role === 'admin' || role === 'superadmin'
+
+  const typeIds = event.getStringSlice('types')
+  const xids = typeIds.length
+    ? e.app
+        .findRecordsByIds('ut_event_types', typeIds)
+        .map(type => type.getString('xid'))
+    : []
+  const status = sessionStatusFromXids(xids)
+  if ((status.paused || status.cancelled) && !isAdmin) {
+    throw new BadRequestError(
+      status.paused ? 'Event is paused' : 'Event is cancelled',
+    )
+  }
 
   const parseDate = value => new Date(value.replace(' ', 'T'))
 
   if (asStaff) {
     const endDate = parseDate(event.getString('end_date'))
-    const role = e.auth ? e.auth.getString('role') : ''
-    const isAdmin = role === 'admin' || role === 'superadmin'
     if (endDate < now && !isAdmin) {
       throw new BadRequestError('Event is terminated')
     }

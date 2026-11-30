@@ -225,3 +225,6 @@ Certaines tâches doivent être faites en 1er lieu et ensebmle pour que tout le 
 - [2026-11-05] Connexion — les messages disent clairement si l'adresse n'a pas de compte ou si le mot de passe est faux, y compris pour le mot de passe oublié
 - [2026-11-09] Candidature coach — les candidatures arrivent au bureau Urban Training (et non plus chez un développeur), et « Répondre » écrit directement au candidat
 - [2026-11-12] Connexion — plus d'e-mail automatique « nouvelle connexion » envoyé aux membres qui se connectent depuis un nouvel appareil
+- [2026-11-30] Exports par ville — « Statistiques par session » et « Inscriptions » listent à nouveau les sessions sans inscrit, dont celles en pause estivale
+- [2026-11-30] Sessions en pause ou annulées — le tag « Pause estivale » ou « Annulé pour cause de pluie » bloque à nouveau l'inscription, comme sur l'ancien site ; le statut ne propose plus « Suspendu » ni « Annulé »
+- [2026-11-30] Session annulée pour cause de pluie — la page de détail l'indique et ne propose plus l'inscription

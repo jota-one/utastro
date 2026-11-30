@@ -87,8 +87,6 @@
         <el-select v-model="form.progress" style="width: 200px">
           <el-option value="open" label="Ouvert" />
           <el-option value="running" label="En cours" />
-          <el-option value="paused" label="Suspendu" />
-          <el-option value="cancelled" label="Annulé" />
           <el-option value="over" label="Terminé" />
         </el-select>
       </el-form-item>

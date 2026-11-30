@@ -7,6 +7,7 @@ import { useUserProfile } from '@/composables/useUserProfile'
 import { useSettings } from '@/composables/useSettings'
 import { pb } from '@/pb'
 import config from '@/config'
+import { isStatusXid, sessionStatusFromXids } from '@/utils/sessionStatus'
 
 import type {
   Attendee,
@@ -32,6 +33,7 @@ const sessionMatchesTags = (session: Session, filteredTags: Tag[]) =>
 
 const mapRecordToSession = (r: Record<string, any>, lang: string): Session => {
   const loc = r.expand?.location
+  const types: Record<string, any>[] = r.expand?.types || []
   const coordParts = (loc?.coords || '').split(',').map(Number)
   return {
     id: r.id,
@@ -52,13 +54,15 @@ const mapRecordToSession = (r: Record<string, any>, lang: string): Session => {
       currentCount: r.subscription_count || 0,
       staffCount: r.staff_count || 0,
     },
-    tags: (r.expand?.types || []).map((t: Record<string, any>) => ({
-      id: t.id,
-      label: t[`label_${lang}`] || t.label_fr || t.xid,
-    })),
+    // Status types (paused / cancelled) are not shown as tags.
+    tags: types
+      .filter(t => !isStatusXid(t.xid))
+      .map(t => ({
+        id: t.id,
+        label: t[`label_${lang}`] || t.label_fr || t.xid,
+      })),
     moreInfo: r[`description_${lang}`] || r.description_fr || undefined,
-    paused: r.progress === 'paused' ? r.progress : null,
-    cancelled: r.progress === 'cancelled' ? r.progress : null,
+    ...sessionStatusFromXids(types.map(t => t.xid)),
     attendees: (r.attendees || 'todo') as SessionAttendeesStatus,
   }
 }

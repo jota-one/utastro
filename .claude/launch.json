@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backlog",
+      "runtimeExecutable": "backlog",
+      "runtimeArgs": ["browser", "--port", "6425", "--no-open"],
+      "port": 6425
+    },
+    {
+      "name": "db",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["db"],
+      "port": 8091
+    },
+    {
+      "name": "dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev", "--port", "4330"],
+      "port": 4330
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 <template>
-  <div :class="['session-detail container', { subscribed, paused }]">
+  <div :class="['session-detail container', { subscribed, paused, cancelled }]">
     <SessionCoachStrip
-      v-if="sessionDetail && isStaffUser"
+      v-if="sessionDetail && isStaffUser && !unavailable"
       :session="sessionDetail"
       class="coach-strip"
     />
@@ -57,7 +57,7 @@
 
           <div class="spacer" />
 
-          <div v-if="!paused" class="subscription">
+          <div v-if="!unavailable" class="subscription">
             <button
               v-if="displaySubscribeButton"
               :class="['button primary big subscribe', { subscribed }]"
@@ -98,7 +98,7 @@
           <div
             v-if="
               sessionDetail &&
-              !paused &&
+              !unavailable &&
               !subscribed &&
               !isFull(sessionDetail) &&
               !canSubscribe(sessionDetail)
@@ -136,6 +136,10 @@
             class="paused-info"
             v-html="t('sessions_paused_info')"
           />
+
+          <div v-if="cancelled" class="cancelled-info">
+            {{ t(`sessions_cancelled_${cancelled}_title`) }}
+          </div>
         </div>
 
         <div v-if="item === 'map'" class="map-container">
@@ -172,7 +176,6 @@
         as-button
       />
     </div>
-
   </div>
 </template>
 
@@ -242,6 +245,10 @@ const title = computed(() => {
 })
 
 const paused = computed(() => sessionDetail.value?.paused)
+const cancelled = computed(() => sessionDetail.value?.cancelled)
+// Paused or cancelled: nobody can subscribe, neither as participant nor as
+// staff (the PocketBase subscription guard refuses it too).
+const unavailable = computed(() => Boolean(paused.value || cancelled.value))
 
 const subscribed = computed(
   () =>
@@ -260,7 +267,7 @@ const watching = computed(
 )
 
 const colorTheme = computed(() =>
-  !sessionDetail.value || paused.value
+  !sessionDetail.value || unavailable.value
     ? 'neutral'
     : getSessionTheme(sessionDetail.value),
 )
@@ -456,7 +463,10 @@ onMounted(async () => {
         transparent 2rem
       );
     }
+  }
 
+  .paused &,
+  .cancelled & {
     .title .text {
       color: rgb(var(--color-black));
     }
@@ -464,6 +474,19 @@ onMounted(async () => {
     .details {
       filter: grayscale(1);
       color: rgb(var(--color-neutral));
+    }
+  }
+
+  .cancelled & {
+    &:before {
+      background: rgba(0, 189, 255, 0.2);
+      background-image: repeating-linear-gradient(
+        -55deg,
+        rgba(200, 200, 200, 0.2),
+        rgba(200, 200, 200, 0.2) 1rem,
+        transparent 1rem,
+        transparent 2rem
+      );
     }
   }
 }
@@ -516,6 +539,7 @@ onMounted(async () => {
 .subscription,
 .watch-city,
 .paused-info,
+.cancelled-info,
 .location-link {
   padding-top: var(--size-gap-30);
   padding-left: 4rem;
@@ -580,7 +604,12 @@ onMounted(async () => {
   align-items: center;
 }
 
-.paused-info {
+.paused-info,
+.cancelled-info {
   color: rgb(var(--color-black));
+}
+
+.cancelled-info {
+  font-weight: 600;
 }
 </style>

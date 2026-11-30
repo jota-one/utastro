@@ -156,8 +156,6 @@ const progressLabel = (p: string) =>
   ({
     open: 'Ouvert',
     running: 'En cours',
-    paused: 'Suspendu',
-    cancelled: 'Annulé',
     over: 'Terminé',
   })[p] ?? p
 
@@ -167,8 +165,6 @@ const progressType = (
   (({
     open: 'success',
     running: '',
-    paused: 'warning',
-    cancelled: 'danger',
     over: 'info',
   })[p] as any) ?? ''
 
